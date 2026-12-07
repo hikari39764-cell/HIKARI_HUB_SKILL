@@ -705,7 +705,7 @@ function viewHome() {
   const bugs = docs("bugs").filter((b) => isOpen("bugs", b)).sort((a, b) => (sev[a.severity] ?? 3) - (sev[b.severity] ?? 3)).slice(0, 6).map((b) => row("bugs", b));
   const qs = docs("questions").filter((q) => q.state === "未回答").slice(0, 6).map((q) => row("questions", q, `→ ${esc(q.to || "エージェント")} · ${byText(q)}`));
   const recent = reports.sort((a, b) => String(b.updated_at || b.at).localeCompare(String(a.updated_at || a.at))).slice(0, 6).map((r) => row("reports", r, `${byText(r)}${r.conclusion ? " — " + esc(String(r.conclusion).slice(0, 80)) : ""}`));
-  // 自分のブランチごとの、元ブランチへまだ入っていないコミット（オーナーにとっては取り込み待ちの一覧）。
+  // 自分のブランチごとの、元ブランチへまだ入っていないコミット（develop への取り込み待ちの一覧）。
   const set = branchSet();
   const branches = set.personal.map((b) => {
     const d = set.maps.get(b);

@@ -14,8 +14,9 @@
 #   git     : PreToolUse (Bash / PowerShell) - merging or pushing into:
 #               the person's own branch (members/<uid>.branch) - free;
 #               somebody else's own branch                   - refused;
-#               the base (default develop) or release branch (default main) - the owner only, and
-#               the human's OK every time (refused for the others);
+#               the base branch (default develop)                - anybody, with the human's OK every time;
+#                 a member brings in their own branch, somebody else's own branch only the owner;
+#               the release branch (default main)               - the owner only, and the human's OK every time;
 #             creating a branch whose name breaks the hub's rule, or skipping the commit check (--no-verify), is
 #             refused; before a commit or merge, the repository's commit-msg hook (lib/hub-git-check.ps1) is put in place.
 #
@@ -186,12 +187,13 @@ try {
             }
         }
         $target = ""
+        $merged = ""
         if ($command -match '\bgh\s+pr\s+merge\b') { $target = "PR" }
         foreach ($m in [regex]::Matches($command, '\bgit\s[^;&|\r\n]*?\b(merge|push)(?![-\w])([^;&|\r\n]*)')) {
             if ($target) { break }
             $rest = $m.Groups[2].Value
             if ($m.Groups[1].Value -eq "merge") {
-                if ($guarded -contains $branch) { $target = $branch }
+                if ($guarded -contains $branch) { $target = $branch; $merged = $rest }
             } else {
                 foreach ($t in $guarded) {
                     if ($rest -match ('(^|[\s:+]|refs/heads/)' + [regex]::Escape($t) + '(\s|$)')) { $target = $t; break }
@@ -201,10 +203,20 @@ try {
         }
         if (-not $target) { exit 0 }
         if ($target -eq "PR") { Send-Decision "ask" ($msg.merge_pr -f $base, $release) }
-        if ($target -eq $release -or $target -eq $base) {
-            if ($me -and -not [bool]$me.owner) { Send-Decision "deny" ($msg.not_owner -f $target, $mine) }
-            if ($target -eq $release) { Send-Decision "ask" ($msg.merge_release -f $release, $base) }
-            Send-Decision "ask" ($msg.merge_base -f $base)
+        $isOwner = [bool]($me -and [bool]$me.owner)
+        if ($target -eq $release) {
+            if ($me -and -not $isOwner) { Send-Decision "deny" ($msg.not_owner -f $target, $base) }
+            Send-Decision "ask" ($msg.merge_release -f $release, $base)
+        }
+        if ($target -eq $base) {
+            # Members bring in their own branch; somebody else's own branch only the owner brings in.
+            if ($me -and -not $isOwner -and $merged) {
+                foreach ($t in @($personal.Keys)) {
+                    if ($t -eq $mine -or $t -eq $base -or $t -eq $release) { continue }
+                    if ($merged -match ('(^|[\s/])' + [regex]::Escape($t) + '(\s|$)')) { Send-Decision "deny" ($msg.others_to_base -f $t, $personal[$t], $base, $mine) }
+                }
+            }
+            Send-Decision "ask" ($msg.merge_base -f $base, $mine)
         }
         if ($target -eq $mine) { exit 0 }
         Send-Decision "deny" ($msg.others_branch -f $target, $personal[$target])
